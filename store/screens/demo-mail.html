@@ -23,16 +23,16 @@
 <body>
   <div class="tb-header">
     <div class="actions"><span>↩ Antworten</span><span>➦ Weiterleiten</span><span>🗑 Löschen</span><span class="sg">🛡 SenderGuard<i>!</i></span></div>
-    <div class="row"><span class="k">Von</span><span>service@sparkasse.de &lt;sicherheit@konto-pruefung-online.example&gt;</span></div>
-    <div class="row"><span class="k">An</span><span>max.mustermann@beispiel.de</span></div>
+    <div class="row"><span class="k">Von</span><span>service@meine-bank.example &lt;sicherheit@konto-pruefung-online.example&gt;</span></div>
+    <div class="row"><span class="k">An</span><span>max.mustermann@beispiel.example</span></div>
     <div class="row"><span class="k">Betreff</span><span class="subj">Ihr Konto wurde vorübergehend eingeschränkt</span></div>
     <div class="row"><span class="k">Schlagwörter</span><span class="tag">Nicht vertrauenswürdig</span></div>
   </div>
   <div class="mail" id="body">
-    <div class="logo">S Ihre Bank</div>
+    <div class="logo">Meine Bank</div>
     <p>Sehr geehrte Kundin, sehr geehrter Kunde,</p>
     <p>bei einer Routineprüfung haben wir ungewöhnliche Aktivitäten in Ihrem Online-Banking festgestellt. Zu Ihrer Sicherheit wurde Ihr Zugang vorübergehend eingeschränkt.</p>
-    <p>Bitte bestätigen Sie innerhalb von 24 Stunden Ihre Daten unter <a id="phish" href="https://konto-login.example/verify?id=83472">www.sparkasse.de/login</a>, sonst wird Ihr Konto gesperrt.</p>
+    <p>Bitte bestätigen Sie innerhalb von 24 Stunden Ihre Daten unter <a id="phish" href="https://konto-login.example/verify?id=83472">www.meine-bank.example/login</a>, sonst wird Ihr Konto gesperrt.</p>
     <p>Mit freundlichen Grüßen<br>Ihr Sicherheitsteam</p>
   </div>
 
@@ -41,11 +41,11 @@
   const status = {
     found: true, messageId: 1,
     address: "sicherheit@konto-pruefung-online.example",
-    name: "service@sparkasse.de",
+    name: "service@meine-bank.example",
     domain: "konto-pruefung-online.example",
     status: "unknown", trusted: false, blocked: false, reason: null, entry: null, ownFolder: false,
     authWarning: "Die DMARC-Echtheitsprüfung ist fehlgeschlagen – die Absenderadresse ist vermutlich gefälscht.",
-    nameWarning: "Der Anzeigename enthält die Adresse „service@sparkasse.de“, die Mail kommt aber von „sicherheit@konto-pruefung-online.example“.",
+    nameWarning: "Der Anzeigename enthält die Adresse „service@meine-bank.example“, die Mail kommt aber von „sicherheit@konto-pruefung-online.example“.",
     settings: { showBanner: true, guardLinks: true, blockAction: "junk" }
   };
   window.messenger = {

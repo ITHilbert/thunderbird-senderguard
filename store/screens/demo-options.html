@@ -11,12 +11,12 @@
 <body>
 <script>
   const data = {
-    trusted: ["@beispiel-gmbh.de", "anna.schmidt@beispiel-gmbh.de", "buchhaltung@kanzlei-weber.de", "info@stadtwerke-musterstadt.de",
-      "kundenservice@meine-bank.example", "lena.fischer@web.example", "m.becker@handwerk-becker.de", "newsletter@fachverlag.example",
-      "post@steuerberater-klein.de", "support@hosting-anbieter.example", "team@verein-musterstadt.de", "thomas.wagner@gmx.example"],
-    blocked: ["@cold-akquise.example", "angebote@werbeagentur-xy.example", "vertrieb@beispiel-gmbh.de"],
+    trusted: ["@beispiel-firma.example", "anna.schmidt@beispiel-firma.example", "buchhaltung@kanzlei.example", "info@stadtwerke.example",
+      "kundenservice@meine-bank.example", "lena.fischer@mail.example", "m.becker@handwerk.example", "newsletter@fachverlag.example",
+      "post@steuerbuero.example", "support@hosting-anbieter.example", "team@sportverein.example", "thomas.wagner@mail.example"],
+    blocked: ["@cold-akquise.example", "angebote@werbeagentur.example", "vertrieb@beispiel-firma.example"],
     settings: { trustOwnIdentities: true, showBanner: true, guardLinks: true, scanDays: 90, blockAction: "junk" },
-    identities: ["max.mustermann@beispiel.de"],
+    identities: ["max.mustermann@beispiel.example"],
     lastScan: { at: Date.parse("2026-12-08T10:27:51"), days: 90, processed: 1842, changed: 611, disposed: 37, aborted: false }
   };
   window.messenger = {
