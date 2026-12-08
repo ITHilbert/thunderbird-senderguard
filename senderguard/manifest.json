@@ -2,12 +2,12 @@
   "manifest_version": 3,
   "name": "SenderGuard",
   "description": "Schutz vor Phishing und lästigen Absendern: Mails unbekannter Absender werden rot markiert, Mails gesperrter Absender landen automatisch im Spam oder Papierkorb.",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "author": "Jörg Hilbert",
   "homepage_url": "https://github.com/ITHilbert/thunderbird-senderguard",
   "browser_specific_settings": {
     "gecko": {
-      "id": "absender-vertrauensliste@local",
+      "id": "senderguard@it-hilbert.com",
       "strict_min_version": "128.0"
     }
   },

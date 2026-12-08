@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>SenderGuard Demo – Einstellungen</title>
+<!-- Demo für Katalog-Screenshots: echte Einstellungsseite mit Beispieldaten.
+     Edge mit --allow-file-access-from-files starten, damit fetch() auf file:// geht. -->
+<base href="../../senderguard/options/">
+<link rel="stylesheet" href="options.css">
+</head>
+<body>
+<script>
+  const data = {
+    trusted: ["@beispiel-gmbh.de", "anna.schmidt@beispiel-gmbh.de", "buchhaltung@kanzlei-weber.de", "info@stadtwerke-musterstadt.de",
+      "kundenservice@meine-bank.example", "lena.fischer@web.example", "m.becker@handwerk-becker.de", "newsletter@fachverlag.example",
+      "post@steuerberater-klein.de", "support@hosting-anbieter.example", "team@verein-musterstadt.de", "thomas.wagner@gmx.example"],
+    blocked: ["@cold-akquise.example", "angebote@werbeagentur-xy.example", "vertrieb@beispiel-gmbh.de"],
+    settings: { trustOwnIdentities: true, showBanner: true, guardLinks: true, scanDays: 90, blockAction: "junk" },
+    identities: ["max.mustermann@beispiel.de"],
+    lastScan: { at: Date.parse("2026-12-08T10:27:51"), days: 90, processed: 1842, changed: 611, disposed: 37, aborted: false }
+  };
+  window.messenger = {
+    runtime: {
+      sendMessage: async (m) => {
+        switch (m.type) {
+          case "vl-get-list": return data;
+          case "vl-list-books": return [{ id: "1", name: "Persönliches Adressbuch" }, { id: "2", name: "Gesammelte Adressen" }];
+          case "vl-scan-state": return { running: false };
+          default: return { added: [], invalid: [] };
+        }
+      }
+    }
+  };
+  fetch("options.html").then(r => r.text()).then(html => {
+    const doc = new DOMParser().parseFromString(html, "text/html");
+    doc.querySelectorAll("script").forEach(s => s.remove());
+    // Variante "#blocked": Vertrauensliste ausblenden, damit die Sperrliste oben steht
+    if (location.hash === "#blocked") doc.querySelector('section[data-list="trusted"]').remove();
+    document.body.append(...doc.body.childNodes);
+    const s = document.createElement("script");
+    s.src = "options.js";
+    document.body.append(s);
+  });
+</script>
+</body>
+</html>

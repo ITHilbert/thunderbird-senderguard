@@ -9,6 +9,12 @@
 
 [![Spenden](https://img.shields.io/badge/Spenden-Projekt%20unterst%C3%BCtzen-ff5e5b?style=for-the-badge)](https://paypal.me/JoergHilbert)
 
+| Warnbanner | Link-Schutz |
+|---|---|
+| ![Warnbanner mit echter Absenderadresse](store/images/1-warnbanner.png) | ![Link-Schutz zeigt das echte Ziel](store/images/2-link-schutz.png) |
+| **Vertrauensliste** | **Sperrliste** |
+| ![Vertrauensliste](store/images/3-vertrauensliste.png) | ![Sperrliste](store/images/4-sperrliste.png) |
+
 ---
 
 ## Warum?
@@ -48,7 +54,10 @@ Jeder Absender hat genau einen Status:
 
 **Voraussetzung:** Thunderbird 128 oder neuer
 
-> **Update von der „Absender-Vertrauensliste“ (v1.0):** einfach die neue `.xpi` darüber installieren. Ihre Liste und Einstellungen bleiben erhalten. Thunderbird fragt einmal nach den neuen Rechten zum Verschieben und Löschen.
+> **Umstieg von Version 1.0 oder 1.1:** Ab Version 1.2 hat SenderGuard eine neue, dauerhafte Add-on-ID (`senderguard@it-hilbert.com`). Thunderbird sieht es deshalb als neues Add-on.
+> 1. In der alten Version: Einstellungen → „Liste exportieren“ bei beiden Listen öffnen und den Text kopieren.
+> 2. Die neue Version installieren und die Listen dort über „Mehrere Adressen auf einmal …“ einfügen.
+> 3. Die alte Version („Absender-Vertrauensliste“ bzw. SenderGuard 1.1) entfernen.
 
 ## Erste Schritte
 
@@ -74,7 +83,7 @@ Jeder Absender hat genau einen Status:
 - **Entsperren holt Mails nicht zurück.** Bereits weggeräumte Mails bleiben im Spam-Ordner bzw. Papierkorb. Neue Mails kommen wieder an.
 - **Gefälschte Absender:** Eine Absenderadresse kann gefälscht werden. SenderGuard wertet deshalb zusätzlich die `Authentication-Results` Ihres Mailservers aus und warnt bei fehlgeschlagener DMARC- oder SPF-Prüfung. Bleiben Sie trotzdem skeptisch, wenn eine Mail zu ungewöhnlichen Handlungen auffordert.
 - **IMAP-Konten:** Das Schlagwort wird auf dem Server gespeichert. Andere Mailprogramme sehen es eventuell auch.
-- **Datenschutz:** Die Listen bleiben lokal in Ihrem Thunderbird-Profil. SenderGuard sendet keine Daten nach außen.
+- **Datenschutz:** Die Listen bleiben lokal in Ihrem Thunderbird-Profil. SenderGuard sendet keine Daten nach außen. Details stehen in der [Datenschutzerklärung](PRIVACY.md).
 - **Deinstallation:** Bereits gesetzte rote Schlagwörter bleiben an den Mails. Sie lassen sich in Thunderbird über die Schlagwort-Verwaltung löschen.
 
 ## Entwicklung
@@ -89,7 +98,13 @@ senderguard/            Quellcode des Add-ons (Manifest V3)
 test/
 ├── test-logic.js       Tests der Adress- und Listenlogik (Node.js)
 └── test-phishing.eml   Harmlose Test-Phishing-Mail zum Ausprobieren
+store/                  Katalogeintrag für addons.thunderbird.net
+├── LISTING.md          Texte, Kategorien, Hinweise für die Prüfer
+├── images/             Icon und Screenshots (Beispieldaten)
+├── screens/            Demo-Seiten für die Screenshots
+└── render.ps1          Erzeugt Icon und Screenshots (Microsoft Edge, headless)
 build.ps1               Baut die .xpi-Datei
+PRIVACY.md              Datenschutzerklärung
 ```
 
 **Bauen** (Windows PowerShell):

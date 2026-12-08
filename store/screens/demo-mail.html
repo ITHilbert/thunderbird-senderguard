@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>SenderGuard Demo – Mail</title>
+<!-- Demo für Katalog-Screenshots: echtes banner.js/banner.css mit Beispieldaten -->
+<link rel="stylesheet" href="../../senderguard/content/banner.css">
+<style>
+  html, body { margin: 0; background: #fff; font: 14px/1.5 "Segoe UI", system-ui, sans-serif; color: #1b1b1b; }
+  .tb-header { background: #f0f0f4; border-bottom: 1px solid #d0d0d7; padding: 14px 24px; font-size: 13px; }
+  .tb-header .row { display: flex; gap: 10px; margin: 2px 0; }
+  .tb-header .k { width: 70px; color: #5b5b66; text-align: right; }
+  .tb-header .subj { font-weight: 700; font-size: 15px; }
+  .tb-header .actions { float: right; display: flex; gap: 14px; color: #3a3a44; }
+  .tb-header .sg { color: #1a7f37; font-weight: 600; position: relative; }
+  .tb-header .sg i { position: absolute; top: -8px; right: -12px; background: #d70022; color: #fff; font-style: normal; font-size: 10px; border-radius: 8px; padding: 0 5px; }
+  .tag { background: #d70022; color: #fff; border-radius: 4px; padding: 0 6px; font-size: 12px; }
+  .mail { padding: 18px 24px; max-width: 900px; }
+  .mail a { color: #0060df; }
+  .logo { font-weight: 800; color: #c00; font-size: 22px; margin: 8px 0 14px; }
+</style>
+</head>
+<body>
+  <div class="tb-header">
+    <div class="actions"><span>↩ Antworten</span><span>➦ Weiterleiten</span><span>🗑 Löschen</span><span class="sg">🛡 SenderGuard<i>!</i></span></div>
+    <div class="row"><span class="k">Von</span><span>service@sparkasse.de &lt;sicherheit@konto-pruefung-online.example&gt;</span></div>
+    <div class="row"><span class="k">An</span><span>max.mustermann@beispiel.de</span></div>
+    <div class="row"><span class="k">Betreff</span><span class="subj">Ihr Konto wurde vorübergehend eingeschränkt</span></div>
+    <div class="row"><span class="k">Schlagwörter</span><span class="tag">Nicht vertrauenswürdig</span></div>
+  </div>
+  <div class="mail" id="body">
+    <div class="logo">S Ihre Bank</div>
+    <p>Sehr geehrte Kundin, sehr geehrter Kunde,</p>
+    <p>bei einer Routineprüfung haben wir ungewöhnliche Aktivitäten in Ihrem Online-Banking festgestellt. Zu Ihrer Sicherheit wurde Ihr Zugang vorübergehend eingeschränkt.</p>
+    <p>Bitte bestätigen Sie innerhalb von 24 Stunden Ihre Daten unter <a id="phish" href="https://konto-login.example/verify?id=83472">www.sparkasse.de/login</a>, sonst wird Ihr Konto gesperrt.</p>
+    <p>Mit freundlichen Grüßen<br>Ihr Sicherheitsteam</p>
+  </div>
+
+<script>
+  // Stub der Thunderbird-API mit Beispieldaten
+  const status = {
+    found: true, messageId: 1,
+    address: "sicherheit@konto-pruefung-online.example",
+    name: "service@sparkasse.de",
+    domain: "konto-pruefung-online.example",
+    status: "unknown", trusted: false, blocked: false, reason: null, entry: null, ownFolder: false,
+    authWarning: "Die DMARC-Echtheitsprüfung ist fehlgeschlagen – die Absenderadresse ist vermutlich gefälscht.",
+    nameWarning: "Der Anzeigename enthält die Adresse „service@sparkasse.de“, die Mail kommt aber von „sicherheit@konto-pruefung-online.example“.",
+    settings: { showBanner: true, guardLinks: true, blockAction: "junk" }
+  };
+  window.messenger = {
+    runtime: {
+      sendMessage: async (m) => (m.type === "vl-banner-status" ? status : { added: [], invalid: [] }),
+      onMessage: { addListener() {} }
+    }
+  };
+</script>
+<script src="../../senderguard/content/banner.js"></script>
+<script>
+  // Banner kommt in den Mail-Körper (wie in Thunderbird), danach optional den Link-Dialog öffnen
+  setTimeout(() => {
+    const b = document.getElementById("vl-banner");
+    if (b) document.getElementById("body").prepend(b);
+    if (location.hash === "#dialog") document.getElementById("phish").click();
+  }, 300);
+</script>
+</body>
+</html>
