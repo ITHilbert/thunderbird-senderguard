@@ -45,11 +45,26 @@
 
     if (settings.showBanner === false || status.ownFolder) return;
 
+    const blockTarget = settings.blockAction === "trash" ? "Papierkorb" : "Spam-Ordner";
     let banner;
-    if (!status.trusted) {
+    if (status.blocked) {
+      const why = status.reason === "domain" ? `über die Domain ${status.entry}` : "";
+      banner = el("div", { id: "vl-banner", class: "vl-blocked", role: "alert" },
+        el("div", { class: "vl-title" }, "⛔ Gesperrter Absender"),
+        el("div", { class: "vl-line" }, "Absenderadresse: ", addressNode(status.address), why && el("span", { class: "vl-small" }, " – " + why)),
+        el("div", { class: "vl-line vl-small" }, `Neue Mails von diesem Absender landen automatisch im ${blockTarget}.`),
+        el("div", { class: "vl-actions" },
+          el("button", { type: "button", class: "vl-btn vl-btn-secondary", onclick: () => update({ type: "vl-remove", list: "blocked", entries: [status.entry] }) },
+            `Entsperren (${status.entry})`)
+        )
+      );
+    } else if (!status.trusted) {
       const buttons = el("div", { class: "vl-actions" },
         status.address && el("button", { type: "button", class: "vl-btn", onclick: () => trust([status.address]) }, "Absender vertrauen"),
-        status.domain && el("button", { type: "button", class: "vl-btn vl-btn-secondary", onclick: () => trust(["@" + status.domain]) }, `Domain @${status.domain} vertrauen`)
+        status.domain && el("button", { type: "button", class: "vl-btn vl-btn-secondary", onclick: () => trust(["@" + status.domain]) }, `Domain @${status.domain} vertrauen`),
+        status.address && el("span", { class: "vl-spacer" }),
+        status.address && el("button", { type: "button", class: "vl-btn vl-btn-block", title: `Mails dieses Absenders kommen in den ${blockTarget}`, onclick: () => block([status.address]) }, "⛔ Absender sperren"),
+        status.domain && el("button", { type: "button", class: "vl-btn vl-btn-block-secondary", title: `Alle Mails von @${status.domain} kommen in den ${blockTarget}`, onclick: () => block(["@" + status.domain]) }, `Domain @${status.domain} sperren`)
       );
       banner = el("div", { id: "vl-banner", class: "vl-danger", role: "alert" },
         el("div", { class: "vl-title" }, "⚠ Absender steht NICHT auf Ihrer Vertrauensliste"),
@@ -76,9 +91,17 @@
     (document.body || document.documentElement).prepend(banner);
   }
 
-  async function trust(entries) {
-    const res = await send({ type: "vl-add", entries });
+  async function update(message) {
+    const res = await send(message);
     if (res) refresh();
+  }
+
+  function trust(entries) {
+    return update({ type: "vl-add", list: "trusted", entries });
+  }
+
+  function block(entries) {
+    return update({ type: "vl-add", list: "blocked", entries });
   }
 
   async function refresh() {
@@ -127,7 +150,12 @@
           openable && el("button", {
             type: "button", class: "vl-btn vl-btn-danger",
             onclick: async () => { closeOverlay(); await send({ type: "vl-open-link", url: href }); }
-          }, "Link trotzdem öffnen")
+          }, "Link trotzdem öffnen"),
+          current && current.address && !current.blocked && el("span", { class: "vl-spacer" }),
+          current && current.address && !current.blocked && el("button", {
+            type: "button", class: "vl-btn vl-btn-block",
+            onclick: () => { closeOverlay(); block([current.address]); }
+          }, "⛔ Absender sperren")
         )
       )
     );

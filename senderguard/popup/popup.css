@@ -8,6 +8,8 @@
   --bad: #d70022;
   --bad-bg: #fde7e9;
   --warn-bg: #fff4ce;
+  --block: #2b2b2b;
+  --block-fg: #2b2b2b;
 }
 @media (prefers-color-scheme: dark) {
   :root {
@@ -20,6 +22,8 @@
     --bad: #ff6b7d;
     --bad-bg: #3d1419;
     --warn-bg: #3a3014;
+    --block: #111;
+    --block-fg: #e0e0e0;
   }
 }
 body {
@@ -63,6 +67,10 @@ button {
   text-align: center;
 }
 button.secondary { background: transparent; color: var(--ok); }
+button.block { background: var(--block); border-color: var(--block); color: #fff; }
+button.block-secondary { background: transparent; border-color: var(--block-fg); color: var(--block-fg); }
+.status.blocked { background: var(--block); color: #fff; }
+.divider { border-top: 1px solid var(--border); margin: 10px 0 4px; }
 button.remove { background: transparent; color: var(--bad); border-color: var(--bad); }
 button.link {
   border: none;

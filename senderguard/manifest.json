@@ -1,10 +1,10 @@
 {
   "manifest_version": 3,
-  "name": "Absender-Vertrauensliste",
-  "description": "Markiert alle E-Mails rot, deren Absender nicht auf Ihrer Vertrauensliste steht, und sichert Links in solchen Mails ab.",
-  "version": "1.0.0",
+  "name": "SenderGuard",
+  "description": "Schutz vor Phishing und lästigen Absendern: Mails unbekannter Absender werden rot markiert, Mails gesperrter Absender landen automatisch im Spam oder Papierkorb.",
+  "version": "1.1.0",
   "author": "Jörg Hilbert",
-  "homepage_url": "https://github.com/ITHilbert/thunderbird-vertrauensliste",
+  "homepage_url": "https://github.com/ITHilbert/thunderbird-senderguard",
   "browser_specific_settings": {
     "gecko": {
       "id": "absender-vertrauensliste@local",
@@ -25,13 +25,15 @@
     "accountsRead",
     "messagesRead",
     "messagesUpdate",
+    "messagesMove",
+    "messagesDelete",
     "messagesTags",
     "messagesTagsList",
     "addressBooks"
   ],
   "message_display_action": {
-    "default_title": "Vertrauensliste",
-    "default_label": "Vertrauensliste",
+    "default_title": "SenderGuard",
+    "default_label": "SenderGuard",
     "default_icon": "icons/shield.svg",
     "default_popup": "popup/popup.html"
   },

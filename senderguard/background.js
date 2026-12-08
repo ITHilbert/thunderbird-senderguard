@@ -1,4 +1,10 @@
-/* Absender-Vertrauensliste – Hintergrundlogik (Manifest V3, Event-Page) */
+/* SenderGuard – Hintergrundlogik (Manifest V3, Event-Page)
+ *
+ * Jeder Absender hat genau einen Status:
+ *   trusted  – steht auf der Vertrauensliste (oder ist eine eigene Adresse)
+ *   blocked  – steht auf der Sperrliste → Mail wird in Spam oder Papierkorb verschoben
+ *   unknown  – weder noch → Mail wird rot markiert
+ */
 "use strict";
 
 const TAG_KEY = "vl_untrusted";
@@ -6,15 +12,19 @@ const TAG_NAME = "Nicht vertrauenswürdig";
 const TAG_COLOR = "#D70022";
 const SCRIPT_ID = "vl-banner";
 const DONATE_URL = "https://paypal.me/JoergHilbert";
-const PROJECT_URL = "https://github.com/ITHilbert/thunderbird-vertrauensliste";
-// Ordner, deren Mails von einem selbst stammen – werden nie markiert.
+const PROJECT_URL = "https://github.com/ITHilbert/thunderbird-senderguard";
+// Ordner, deren Mails von einem selbst stammen – werden nie markiert oder verschoben.
 const SKIP_FOLDER_USES = ["sent", "drafts", "templates", "outbox"];
+// Ordner, aus denen gesperrte Mails nicht mehr weggeräumt werden müssen.
+const DISPOSED_FOLDER_USES = ["junk", "trash"];
+const LISTS = ["trusted", "blocked"];
 
 const DEFAULT_SETTINGS = {
   trustOwnIdentities: true,
   showBanner: true,
   guardLinks: true,
-  scanDays: 90
+  scanDays: 90,
+  blockAction: "junk" // "junk" = in Spam verschieben, "trash" = in den Papierkorb
 };
 
 /* ------------------------------------------------------------------ */
@@ -67,21 +77,20 @@ function nameSpoofWarning(name, address) {
 /* ------------------------------------------------------------------ */
 
 async function loadState() {
-  const data = await messenger.storage.local.get({ trusted: [], settings: {} });
+  const data = await messenger.storage.local.get({ trusted: [], blocked: [], settings: {} });
   return {
     trusted: Array.isArray(data.trusted) ? data.trusted : [],
+    blocked: Array.isArray(data.blocked) ? data.blocked : [],
     settings: { ...DEFAULT_SETTINGS, ...(data.settings || {}) }
   };
 }
 
-async function saveTrusted(list) {
-  const unique = [...new Set(list)].sort((a, b) => sortKey(a).localeCompare(sortKey(b)));
-  await messenger.storage.local.set({ trusted: unique });
-  return unique;
-}
-
 function sortKey(entry) {
   return entry.startsWith("@") ? entry.slice(1) : domainOf(entry) + " " + entry;
+}
+
+function sortedUnique(list) {
+  return [...new Set(list)].sort((a, b) => sortKey(a).localeCompare(sortKey(b)));
 }
 
 async function getIdentityAddresses() {
@@ -94,67 +103,172 @@ async function getIdentityAddresses() {
       }
     }
   } catch (e) {
-    console.warn("Vertrauensliste: Identitäten nicht lesbar", e);
+    console.warn("SenderGuard: Identitäten nicht lesbar", e);
   }
   return result;
 }
 
-/** Baut den Kontext für Vertrauensprüfungen (einmal pro Vorgang). */
-async function getTrustContext() {
-  const { trusted, settings } = await loadState();
+/** Baut den Kontext für Prüfungen (einmal pro Vorgang). */
+async function getContext() {
+  const { trusted, blocked, settings } = await loadState();
   const identities = settings.trustOwnIdentities ? await getIdentityAddresses() : new Set();
-  return { entries: new Set(trusted), identities, settings };
+  return { trusted: new Set(trusted), blocked: new Set(blocked), identities, settings };
 }
 
-function checkTrust(address, ctx) {
-  if (!address) return { trusted: false, reason: null, entry: null };
-  if (ctx.entries.has(address)) return { trusted: true, reason: "address", entry: address };
+/**
+ * Ermittelt den Status eines Absenders.
+ * Reihenfolge: genaue Adresse vor Domain, Sperre vor Vertrauen.
+ * So kann man z. B. @firma.de vertrauen, aber vertrieb@firma.de sperren.
+ */
+function classify(address, ctx) {
+  const none = { status: "unknown", reason: null, entry: null };
+  if (!address) return none;
   const dom = "@" + domainOf(address);
-  if (ctx.entries.has(dom)) return { trusted: true, reason: "domain", entry: dom };
-  if (ctx.identities.has(address)) return { trusted: true, reason: "identity", entry: null };
-  return { trusted: false, reason: null, entry: null };
+  if (ctx.blocked.has(address)) return { status: "blocked", reason: "address", entry: address };
+  if (ctx.trusted.has(address)) return { status: "trusted", reason: "address", entry: address };
+  if (ctx.identities.has(address)) return { status: "trusted", reason: "identity", entry: null };
+  if (ctx.blocked.has(dom)) return { status: "blocked", reason: "domain", entry: dom };
+  if (ctx.trusted.has(dom)) return { status: "trusted", reason: "domain", entry: dom };
+  return none;
 }
 
 /* ------------------------------------------------------------------ */
-/* Schlagwort (rote Färbung in der Nachrichtenliste)                   */
+/* Schlagwort & Ordner                                                 */
 /* ------------------------------------------------------------------ */
 
 async function ensureTag() {
   try {
     const tags = await messenger.messages.tags.list();
-    const existing = tags.find(t => t.key === TAG_KEY);
-    if (!existing) {
+    if (!tags.find(t => t.key === TAG_KEY)) {
       await messenger.messages.tags.create(TAG_KEY, TAG_NAME, TAG_COLOR);
     }
   } catch (e) {
-    console.warn("Vertrauensliste: Schlagwort konnte nicht angelegt werden", e);
+    console.warn("SenderGuard: Schlagwort konnte nicht angelegt werden", e);
   }
+}
+
+function folderHasUse(folder, uses) {
+  const own = (folder && folder.specialUse) || [];
+  return own.some(u => uses.includes(u));
 }
 
 function isSkippedFolder(folder) {
-  const uses = (folder && folder.specialUse) || [];
-  return uses.some(u => SKIP_FOLDER_USES.includes(u));
+  return folderHasUse(folder, SKIP_FOLDER_USES);
 }
 
-/** Setzt oder entfernt das rote Schlagwort. Gibt true zurück, wenn etwas geändert wurde. */
-async function evaluateMessage(msg, ctx) {
+/** Sucht den Spam-Ordner eines Kontos. */
+async function findJunkFolder(accountId, cache) {
+  if (cache.has(accountId)) return cache.get(accountId);
+  let found = null;
+  try {
+    if (messenger.folders && typeof messenger.folders.query === "function") {
+      const res = await messenger.folders.query({ accountId, specialUse: ["junk"] });
+      if (res && res.length) found = res[0];
+    }
+  } catch (e) { /* Fallback unten */ }
+  if (!found) {
+    try {
+      const acc = await messenger.accounts.get(accountId, true);
+      const stack = acc && acc.rootFolder ? [acc.rootFolder] : [];
+      while (stack.length && !found) {
+        const f = stack.pop();
+        if (folderHasUse(f, ["junk"])) found = f;
+        else stack.push(...(f.subFolders || []));
+      }
+    } catch (e) {
+      console.warn("SenderGuard: Spam-Ordner nicht gefunden", accountId, e);
+    }
+  }
+  cache.set(accountId, found);
+  return found;
+}
+
+/* ------------------------------------------------------------------ */
+/* Bewerten & Wegräumen                                                */
+/* ------------------------------------------------------------------ */
+
+function createQueue() {
+  return { items: [], disposed: 0 };
+}
+
+/**
+ * Setzt/entfernt das rote Schlagwort und merkt gesperrte Mails zum Wegräumen vor.
+ * Gibt true zurück, wenn sich etwas geändert hat.
+ */
+async function evaluateMessage(msg, ctx, queue) {
   if (!msg || msg.external || !msg.folder || isSkippedFolder(msg.folder)) return false;
-  const { trusted } = checkTrust(extractAddress(msg.author), ctx);
+  const { status } = classify(extractAddress(msg.author), ctx);
   const tags = msg.tags || [];
   const has = tags.includes(TAG_KEY);
+  const wantTag = status !== "trusted";
+  let changed = false;
   try {
-    if (!trusted && !has) {
+    if (wantTag && !has) {
       await messenger.messages.update(msg.id, { tags: [...tags, TAG_KEY] });
-      return true;
-    }
-    if (trusted && has) {
+      changed = true;
+    } else if (!wantTag && has) {
       await messenger.messages.update(msg.id, { tags: tags.filter(t => t !== TAG_KEY) });
-      return true;
+      changed = true;
     }
   } catch (e) {
-    console.warn("Vertrauensliste: Nachricht nicht aktualisierbar", msg.id, e);
+    console.warn("SenderGuard: Nachricht nicht aktualisierbar", msg.id, e);
   }
-  return false;
+  if (status === "blocked" && queue && !folderHasUse(msg.folder, DISPOSED_FOLDER_USES)) {
+    queue.items.push(msg);
+    changed = true;
+  }
+  return changed;
+}
+
+async function inChunks(ids, size, fn) {
+  for (let i = 0; i < ids.length; i += size) await fn(ids.slice(i, i + size));
+}
+
+/** Verschiebt alle vorgemerkten Mails in Spam bzw. Papierkorb. */
+async function flushQueue(queue, ctx) {
+  const items = queue.items.splice(0);
+  if (!items.length) return 0;
+  let done = 0;
+
+  const toTrash = [];
+  if (ctx.settings.blockAction === "trash") {
+    toTrash.push(...items.map(m => m.id));
+  } else {
+    const cache = new Map();
+    const byAccount = new Map();
+    for (const m of items) {
+      const acc = m.folder.accountId;
+      if (!byAccount.has(acc)) byAccount.set(acc, []);
+      byAccount.get(acc).push(m.id);
+    }
+    for (const [accountId, ids] of byAccount) {
+      for (const id of ids) {
+        try { await messenger.messages.update(id, { junk: true }); } catch (e) { /* egal */ }
+      }
+      const junk = await findJunkFolder(accountId, cache);
+      if (!junk) {
+        console.warn("SenderGuard: Konto ohne Spam-Ordner, Mails gehen in den Papierkorb", accountId);
+        toTrash.push(...ids);
+        continue;
+      }
+      try {
+        await inChunks(ids, 100, chunk => messenger.messages.move(chunk, junk.id));
+        done += ids.length;
+      } catch (e) {
+        console.warn("SenderGuard: Verschieben in Spam fehlgeschlagen", e);
+      }
+    }
+  }
+  if (toTrash.length) {
+    try {
+      await inChunks(toTrash, 100, chunk => messenger.messages.delete(chunk, false));
+      done += toTrash.length;
+    } catch (e) {
+      console.warn("SenderGuard: Löschen fehlgeschlagen", e);
+    }
+  }
+  queue.disposed += done;
+  return done;
 }
 
 /** Iteriert über eine (ggf. seitenweise gelieferte) MessageList. */
@@ -175,104 +289,131 @@ async function* iterateList(firstPage, shouldAbort) {
 /* Ordner prüfen                                                       */
 /* ------------------------------------------------------------------ */
 
-const scanState = { running: false, abort: false, processed: 0, changed: 0, days: null, finished: null, error: null };
+const scanState = { running: false, abort: false, processed: 0, changed: 0, disposed: 0, days: null, finished: null, error: null };
 
 async function runScan(days) {
   if (scanState.running) return scanState;
-  Object.assign(scanState, { running: true, abort: false, processed: 0, changed: 0, days, finished: null, error: null });
+  Object.assign(scanState, { running: true, abort: false, processed: 0, changed: 0, disposed: 0, days, finished: null, error: null });
   try {
     await ensureTag();
-    const ctx = await getTrustContext();
+    const ctx = await getContext();
+    const queue = createQueue();
     const query = { messagesPerPage: 250 };
     if (days && days > 0) query.fromDate = new Date(Date.now() - days * 86400000);
+    // Erst alles einsammeln, dann verschieben – sonst verändert sich die Liste während des Durchlaufs.
     for await (const msg of iterateList(messenger.messages.query(query), () => scanState.abort)) {
       if (scanState.abort) break;
       scanState.processed++;
-      if (await evaluateMessage(msg, ctx)) scanState.changed++;
+      if (await evaluateMessage(msg, ctx, queue)) scanState.changed++;
     }
+    await flushQueue(queue, ctx);
+    scanState.disposed = queue.disposed;
   } catch (e) {
     scanState.error = String(e && e.message || e);
-    console.error("Vertrauensliste: Prüfung fehlgeschlagen", e);
+    console.error("SenderGuard: Prüfung fehlgeschlagen", e);
   } finally {
     scanState.running = false;
     scanState.finished = Date.now();
     await messenger.storage.local.set({
-      lastScan: { at: scanState.finished, days, processed: scanState.processed, changed: scanState.changed, aborted: scanState.abort }
+      lastScan: {
+        at: scanState.finished, days, processed: scanState.processed,
+        changed: scanState.changed, disposed: scanState.disposed, aborted: scanState.abort
+      }
     });
   }
   return scanState;
 }
 
-/** Nach dem Hinzufügen: nur bereits rot markierte Mails neu bewerten (schnell). */
+/** Nach dem Vertrauen: nur bereits rot markierte Mails neu bewerten (schnell). */
 async function reevaluateTagged() {
-  const ctx = await getTrustContext();
+  const ctx = await getContext();
   const query = { tags: { mode: "any", tags: { [TAG_KEY]: true } }, messagesPerPage: 250 };
   for await (const msg of iterateList(messenger.messages.query(query))) {
-    await evaluateMessage(msg, ctx);
+    await evaluateMessage(msg, ctx, null);
   }
 }
 
-/** Nach dem Entfernen: betroffene Mails wieder rot markieren. */
-async function reevaluateRemoved(entries) {
+/** Alle Mails bestimmter Adressen neu bewerten; Domains brauchen eine Ordnerprüfung. */
+async function reevaluateEntries(entries) {
   await ensureTag();
-  const needsFullScan = entries.some(e => e.startsWith("@"));
-  if (needsFullScan) {
+  if (entries.some(e => e.startsWith("@"))) {
     const { settings } = await loadState();
     runScan(settings.scanDays); // läuft im Hintergrund weiter
     return;
   }
-  const ctx = await getTrustContext();
+  const ctx = await getContext();
+  const queue = createQueue();
   for (const addr of entries) {
     try {
       for await (const msg of iterateList(messenger.messages.query({ author: addr, messagesPerPage: 250 }))) {
-        if (extractAddress(msg.author) === addr) await evaluateMessage(msg, ctx);
+        if (extractAddress(msg.author) === addr) await evaluateMessage(msg, ctx, queue);
       }
     } catch (e) {
-      console.warn("Vertrauensliste: Suche nach", addr, "fehlgeschlagen", e);
+      console.warn("SenderGuard: Suche nach", addr, "fehlgeschlagen", e);
     }
   }
+  await flushQueue(queue, ctx);
 }
 
 /* ------------------------------------------------------------------ */
-/* Liste ändern                                                        */
+/* Listen ändern                                                       */
 /* ------------------------------------------------------------------ */
 
-async function addEntries(rawEntries) {
-  const { trusted } = await loadState();
+/** Fügt Einträge einer Liste hinzu und entfernt sie dabei aus der anderen. */
+async function addEntries(list, rawEntries) {
+  if (!LISTS.includes(list)) throw new Error("Unbekannte Liste: " + list);
+  const other = list === "trusted" ? "blocked" : "trusted";
+  const state = await loadState();
   const valid = [];
   const invalid = [];
   for (const raw of rawEntries) {
     const n = normalizeEntry(raw);
     if (n) valid.push(n); else if (String(raw).trim()) invalid.push(String(raw).trim());
   }
-  const added = valid.filter(v => !trusted.includes(v));
+  const added = [...new Set(valid)].filter(v => !state[list].includes(v));
   if (added.length) {
-    await saveTrusted([...trusted, ...added]);
-    afterChange(() => reevaluateTagged());
+    await messenger.storage.local.set({
+      [list]: sortedUnique([...state[list], ...added]),
+      [other]: state[other].filter(e => !added.includes(e))
+    });
+    afterChange(() => list === "trusted" ? reevaluateTagged() : reevaluateEntries(added));
   }
   return { added, invalid };
 }
 
-async function removeEntries(entries) {
-  const { trusted } = await loadState();
-  const removed = trusted.filter(t => entries.includes(t));
-  if (removed.length) {
-    await saveTrusted(trusted.filter(t => !removed.includes(t)));
-    afterChange(() => reevaluateRemoved(removed));
+/** Entfernt Einträge; ohne Angabe der Liste aus beiden Listen. */
+async function removeEntries(list, entries) {
+  const state = await loadState();
+  const lists = list ? [list] : LISTS;
+  const removedTrusted = [];
+  const removedAll = [];
+  const update = {};
+  for (const l of lists) {
+    const removed = state[l].filter(t => entries.includes(t));
+    if (!removed.length) continue;
+    update[l] = state[l].filter(t => !removed.includes(t));
+    removedAll.push(...removed);
+    if (l === "trusted") removedTrusted.push(...removed);
   }
-  return { removed };
+  if (removedAll.length) {
+    await messenger.storage.local.set(update);
+    // Nicht mehr vertraut → wieder rot markieren. Entsperrt → bleibt rot (unbekannt), nichts zu tun.
+    afterChange(removedTrusted.length ? () => reevaluateEntries(removedTrusted) : null);
+  }
+  return { removed: removedAll };
 }
 
-/** Entfernt alle Einträge, durch die eine Adresse vertraut wird (Adresse und Domain). */
+/** Entfernt alle Einträge (Adresse und Domain), durch die Absender vertraut oder gesperrt sind. */
 async function removeSenders(addresses) {
   const entries = [];
   for (const a of addresses) entries.push(a, "@" + domainOf(a));
-  return removeEntries(entries);
+  return removeEntries(null, entries);
 }
 
 async function setSettings(partial) {
   const { settings } = await loadState();
   const next = { ...settings, ...partial };
+  if (!["junk", "trash"].includes(next.blockAction)) next.blockAction = "junk";
   await messenger.storage.local.set({ settings: next });
   if ("trustOwnIdentities" in partial && partial.trustOwnIdentities !== settings.trustOwnIdentities) {
     afterChange(() => partial.trustOwnIdentities ? reevaluateTagged() : runScan(next.scanDays));
@@ -282,11 +423,11 @@ async function setSettings(partial) {
   return next;
 }
 
-/** Aktualisiert Anzeige (Banner, Badge) sofort und markiert Mails im Hintergrund neu. */
-function afterChange(retag) {
+/** Aktualisiert Anzeige (Banner, Badge) sofort und bewertet Mails im Hintergrund neu. */
+function afterChange(work) {
   refreshDisplayedTabs();
-  if (retag) {
-    Promise.resolve().then(retag).then(refreshDisplayedTabs).catch(e => console.warn("Vertrauensliste:", e));
+  if (work) {
+    Promise.resolve().then(work).then(refreshDisplayedTabs).catch(e => console.warn("SenderGuard:", e));
   }
 }
 
@@ -331,24 +472,26 @@ async function getDisplayedMessage(tabId) {
 }
 
 async function statusForMessage(msg, ctx) {
-  ctx = ctx || await getTrustContext();
+  ctx = ctx || await getContext();
   const address = extractAddress(msg.author);
   const name = extractName(msg.author);
-  const trust = checkTrust(address, ctx);
+  const cls = classify(address, ctx);
   const ownFolder = !!(msg.folder && isSkippedFolder(msg.folder));
-  evaluateMessage(msg, ctx); // Markierung nebenbei korrigieren
+  evaluateMessage(msg, ctx, null); // Markierung nebenbei korrigieren (ohne Verschieben)
   return {
     found: true,
     messageId: msg.id,
     address,
     name,
     domain: domainOf(address),
-    trusted: trust.trusted,
-    reason: trust.reason,
-    entry: trust.entry,
+    status: cls.status,
+    trusted: cls.status === "trusted",
+    blocked: cls.status === "blocked",
+    reason: cls.reason,
+    entry: cls.entry,
     ownFolder,
     authWarning: await checkAuthentication(msg.id),
-    nameWarning: trust.trusted ? null : nameSpoofWarning(name, address),
+    nameWarning: cls.status === "trusted" ? null : nameSpoofWarning(name, address),
     settings: ctx.settings
   };
 }
@@ -366,21 +509,20 @@ async function updateBadge(tabId, status) {
       return;
     }
     const safe = status.trusted && !status.authWarning;
-    await messenger.messageDisplayAction.setBadgeText({ tabId, text: safe ? "" : "!" });
-    await messenger.messageDisplayAction.setBadgeBackgroundColor({ tabId, color: safe ? "#1a7f37" : "#D70022" });
-    await messenger.messageDisplayAction.setTitle({
-      tabId,
-      title: safe
-        ? `Vertrauenswürdig: ${status.address}`
-        : `Achtung – nicht vertrauenswürdig: ${status.address || "unbekannter Absender"}`
-    });
+    let title;
+    if (status.blocked) title = `Gesperrter Absender: ${status.address}`;
+    else if (safe) title = `Vertrauenswürdig: ${status.address}`;
+    else title = `Achtung – nicht vertrauenswürdig: ${status.address || "unbekannter Absender"}`;
+    await messenger.messageDisplayAction.setBadgeText({ tabId, text: status.blocked ? "⛔" : safe ? "" : "!" });
+    await messenger.messageDisplayAction.setBadgeBackgroundColor({ tabId, color: safe ? "#1a7f37" : status.blocked ? "#3b3b3b" : "#D70022" });
+    await messenger.messageDisplayAction.setTitle({ tabId, title });
   } catch (e) { /* Tab ohne Button */ }
 }
 
 async function refreshDisplayedTabs() {
   let tabs = [];
   try { tabs = await messenger.tabs.query({}); } catch (e) { return; }
-  const ctx = await getTrustContext();
+  const ctx = await getContext();
   for (const tab of tabs) {
     const msg = await getDisplayedMessage(tab.id);
     if (!msg) continue;
@@ -415,11 +557,15 @@ async function importAddressBooks(ids) {
       const contacts = await messenger.addressBooks.contacts.list(id);
       for (const c of contacts) emails.push(...emailsFromVCard(c.vCard));
     } catch (e) {
-      console.warn("Vertrauensliste: Adressbuch nicht lesbar", id, e);
+      console.warn("SenderGuard: Adressbuch nicht lesbar", id, e);
     }
   }
-  const res = await addEntries(emails);
-  return { found: emails.length, added: res.added.length };
+  // Gesperrte Absender werden durch einen Import nicht stillschweigend entsperrt.
+  const { blocked } = await loadState();
+  const blockedSet = new Set(blocked);
+  const allowed = emails.filter(e => !blockedSet.has(normalizeEntry(e)));
+  const res = await addEntries("trusted", allowed);
+  return { found: emails.length, added: res.added.length, skippedBlocked: emails.length - allowed.length };
 }
 
 /* ------------------------------------------------------------------ */
@@ -428,22 +574,31 @@ async function importAddressBooks(ids) {
 
 const MENU = {
   root: "vl-root",
-  addAddress: "vl-add-address",
-  addDomain: "vl-add-domain",
+  trustAddress: "vl-add-address",
+  trustDomain: "vl-add-domain",
+  sep1: "vl-sep1",
+  blockAddress: "vl-block-address",
+  blockDomain: "vl-block-domain",
+  sep2: "vl-sep2",
   remove: "vl-remove",
-  sep: "vl-sep",
+  sep3: "vl-sep3",
   options: "vl-options"
 };
 
 async function createMenus() {
   await messenger.menus.removeAll();
-  const ctx = ["message_list"];
-  messenger.menus.create({ id: MENU.root, title: "Vertrauensliste", contexts: ctx, icons: { 32: "icons/shield.svg" } });
-  messenger.menus.create({ id: MENU.addAddress, parentId: MENU.root, title: "Absender vertrauen", contexts: ctx });
-  messenger.menus.create({ id: MENU.addDomain, parentId: MENU.root, title: "Ganze Domain des Absenders vertrauen", contexts: ctx });
-  messenger.menus.create({ id: MENU.remove, parentId: MENU.root, title: "Von der Vertrauensliste entfernen", contexts: ctx });
-  messenger.menus.create({ id: MENU.sep, parentId: MENU.root, type: "separator", contexts: ctx });
-  messenger.menus.create({ id: MENU.options, parentId: MENU.root, title: "Vertrauensliste verwalten …", contexts: ctx });
+  const contexts = ["message_list"];
+  const item = (id, title, extra) => messenger.menus.create({ id, parentId: MENU.root, title, contexts, ...extra });
+  messenger.menus.create({ id: MENU.root, title: "SenderGuard", contexts, icons: { 32: "icons/shield.svg" } });
+  item(MENU.trustAddress, "Absender vertrauen");
+  item(MENU.trustDomain, "Ganze Domain des Absenders vertrauen");
+  item(MENU.sep1, "", { type: "separator" });
+  item(MENU.blockAddress, "Absender sperren");
+  item(MENU.blockDomain, "Ganze Domain des Absenders sperren");
+  item(MENU.sep2, "", { type: "separator" });
+  item(MENU.remove, "Von der Liste entfernen");
+  item(MENU.sep3, "", { type: "separator" });
+  item(MENU.options, "Listen und Einstellungen …");
 }
 
 async function sendersOf(selectedMessages, limit = Infinity) {
@@ -461,28 +616,44 @@ function shorten(s, n = 40) {
   return s.length > n ? s.slice(0, n - 1) + "…" : s;
 }
 
+function blockVerb(settings) {
+  return settings.blockAction === "trash" ? "löschen" : "in Spam";
+}
+
 messenger.menus.onShown.addListener(async (info) => {
   if (!info.contexts || !info.contexts.includes("message_list")) return;
   const firstPage = info.selectedMessages ? { id: null, messages: info.selectedMessages.messages } : null;
   const senders = await sendersOf(firstPage, 50);
-  const ctx = await getTrustContext();
-  const untrusted = senders.filter(a => !checkTrust(a, ctx).trusted);
-  const removable = senders.map(a => checkTrust(a, ctx)).filter(t => t.entry).map(t => t.entry);
-  const domains = [...new Set(untrusted.map(a => "@" + domainOf(a)))];
+  const ctx = await getContext();
+  const classes = senders.map(a => ({ a, c: classify(a, ctx) }));
+  const notTrusted = classes.filter(x => x.c.status !== "trusted").map(x => x.a);
+  const notBlocked = classes.filter(x => x.c.status !== "blocked").map(x => x.a);
+  const dom = list => [...new Set(list.map(a => "@" + domainOf(a)))];
+  const trustDomains = dom(notTrusted);
+  const blockDomains = dom(notBlocked);
+  const removable = [...new Set(classes.map(x => x.c.entry).filter(Boolean))];
   const one = senders.length === 1 ? senders[0] : null;
+  const verb = blockVerb(ctx.settings);
 
-  await messenger.menus.update(MENU.addAddress, {
-    enabled: untrusted.length > 0,
-    title: one ? `„${shorten(one)}“ vertrauen` : `Absender vertrauen (${untrusted.length})`
+  await messenger.menus.update(MENU.trustAddress, {
+    enabled: notTrusted.length > 0,
+    title: one ? `„${shorten(one)}“ vertrauen` : `Absender vertrauen (${notTrusted.length})`
   });
-  await messenger.menus.update(MENU.addDomain, {
-    enabled: domains.length > 0,
-    title: domains.length === 1 ? `Ganze Domain „${shorten(domains[0])}“ vertrauen` : `Domains der Absender vertrauen (${domains.length})`
+  await messenger.menus.update(MENU.trustDomain, {
+    enabled: trustDomains.length > 0,
+    title: trustDomains.length === 1 ? `Ganze Domain „${shorten(trustDomains[0])}“ vertrauen` : `Domains der Absender vertrauen (${trustDomains.length})`
   });
-  const removeSet = [...new Set(removable)];
+  await messenger.menus.update(MENU.blockAddress, {
+    enabled: notBlocked.length > 0,
+    title: one ? `„${shorten(one)}“ sperren (${verb})` : `Absender sperren (${notBlocked.length}, ${verb})`
+  });
+  await messenger.menus.update(MENU.blockDomain, {
+    enabled: blockDomains.length > 0,
+    title: blockDomains.length === 1 ? `Ganze Domain „${shorten(blockDomains[0])}“ sperren` : `Domains der Absender sperren (${blockDomains.length})`
+  });
   await messenger.menus.update(MENU.remove, {
-    enabled: removeSet.length > 0,
-    title: removeSet.length === 1 ? `„${shorten(removeSet[0])}“ von der Liste entfernen` : "Von der Vertrauensliste entfernen"
+    enabled: removable.length > 0,
+    title: removable.length === 1 ? `„${shorten(removable[0])}“ von der Liste entfernen` : "Von der Liste entfernen"
   });
   messenger.menus.refresh();
 });
@@ -494,9 +665,14 @@ messenger.menus.onClicked.addListener(async (info) => {
   }
   const senders = await sendersOf(info.selectedMessages);
   if (!senders.length) return;
-  if (info.menuItemId === MENU.addAddress) await addEntries(senders);
-  else if (info.menuItemId === MENU.addDomain) await addEntries(senders.map(a => "@" + domainOf(a)));
-  else if (info.menuItemId === MENU.remove) await removeSenders(senders);
+  const domains = [...new Set(senders.map(a => "@" + domainOf(a)))];
+  switch (info.menuItemId) {
+    case MENU.trustAddress: await addEntries("trusted", senders); break;
+    case MENU.trustDomain: await addEntries("trusted", domains); break;
+    case MENU.blockAddress: await addEntries("blocked", senders); break;
+    case MENU.blockDomain: await addEntries("blocked", domains); break;
+    case MENU.remove: await removeSenders(senders); break;
+  }
 });
 
 /* ------------------------------------------------------------------ */
@@ -504,10 +680,12 @@ messenger.menus.onClicked.addListener(async (info) => {
 /* ------------------------------------------------------------------ */
 
 messenger.messages.onNewMailReceived.addListener(async (folder, messages) => {
-  const ctx = await getTrustContext();
+  const ctx = await getContext();
+  const queue = createQueue();
   for await (const msg of iterateList(Promise.resolve(messages))) {
-    await evaluateMessage(msg, ctx);
+    await evaluateMessage(msg, ctx, queue);
   }
+  await flushQueue(queue, ctx);
 }, true);
 
 messenger.messageDisplay.onMessagesDisplayed.addListener(async (tab, displayed) => {
@@ -528,9 +706,9 @@ messenger.runtime.onMessage.addListener((request, sender) => {
     case "vl-tab-status":
       return statusForTab(request.tabId);
     case "vl-add":
-      return addEntries(request.entries || []);
+      return addEntries(request.list || "trusted", request.entries || []);
     case "vl-remove":
-      return removeEntries(request.entries || []);
+      return removeEntries(request.list || null, request.entries || []);
     case "vl-remove-sender":
       return removeSenders([request.address]);
     case "vl-get-list":
@@ -580,7 +758,7 @@ async function ensureBannerScript() {
       runAt: "document_end"
     }]);
   } catch (e) {
-    console.warn("Vertrauensliste: Banner-Skript nicht registrierbar", e);
+    console.warn("SenderGuard: Banner-Skript nicht registrierbar", e);
   }
 }
 

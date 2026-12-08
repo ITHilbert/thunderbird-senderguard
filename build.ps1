@@ -1,12 +1,12 @@
-# Baut vertrauensliste.xpi aus dem Ordner .\vertrauensliste
+# Baut senderguard-<version>.xpi aus dem Ordner .\senderguard
 # (ZIP mit "/" als Pfadtrenner, wie Thunderbird es erwartet)
 $ErrorActionPreference = "Stop"
 Add-Type -AssemblyName System.IO.Compression
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 
-$src = Join-Path $PSScriptRoot "vertrauensliste"
+$src = Join-Path $PSScriptRoot "senderguard"
 $manifest = Get-Content (Join-Path $src "manifest.json") -Raw | ConvertFrom-Json
-$out = Join-Path $PSScriptRoot ("vertrauensliste-" + $manifest.version + ".xpi")
+$out = Join-Path $PSScriptRoot ("senderguard-" + $manifest.version + ".xpi")
 if (Test-Path $out) { Remove-Item $out -Force }
 
 $zip = [System.IO.Compression.ZipFile]::Open($out, [System.IO.Compression.ZipArchiveMode]::Create)

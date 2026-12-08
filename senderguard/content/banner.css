@@ -26,6 +26,13 @@
   border: 2px solid #c27c0e !important;
 }
 
+#vl-banner.vl-blocked {
+  background: #2b2b2b !important;
+  color: #f3f3f3 !important;
+  border: 2px solid #000 !important;
+}
+#vl-banner.vl-blocked .vl-addr { background: #fff; }
+
 #vl-banner.vl-ok {
   background: #e6f4ea !important;
   color: #0f5223 !important;
@@ -75,6 +82,9 @@
 .vl-btn:hover { filter: brightness(1.1); }
 .vl-btn-secondary { background: #fff !important; color: #1a7f37 !important; }
 .vl-btn-danger { background: #fff !important; color: #a3001b !important; border-color: #a3001b !important; }
+.vl-btn-block { background: #2b2b2b !important; border-color: #2b2b2b !important; color: #fff !important; }
+.vl-btn-block-secondary { background: #fff !important; border-color: #2b2b2b !important; color: #2b2b2b !important; }
+.vl-spacer { flex: 1 1 12px; }
 
 #vl-overlay {
   position: fixed !important;

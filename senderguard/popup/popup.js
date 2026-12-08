@@ -44,12 +44,14 @@ async function load() {
 
   const safe = s.trusted && !s.authWarning;
   let statusText;
-  if (!s.trusted) statusText = "⚠ Nicht vertrauenswürdig";
-  else if (s.authWarning) statusText = "⚠ Auf der Liste – aber evtl. gefälscht";
-  else statusText = "✓ Vertrauenswürdig";
+  let statusClass;
+  if (s.blocked) { statusText = "⛔ Gesperrt"; statusClass = "blocked"; }
+  else if (!s.trusted) { statusText = "⚠ Nicht vertrauenswürdig"; statusClass = "bad"; }
+  else if (s.authWarning) { statusText = "⚠ Auf der Liste – aber evtl. gefälscht"; statusClass = "bad"; }
+  else { statusText = "✓ Vertrauenswürdig"; statusClass = "ok"; }
 
   content.append(
-    el("div", { class: "status " + (safe ? "ok" : "bad") }, statusText),
+    el("div", { class: "status " + statusClass }, statusText),
     s.name && el("div", { class: "name" }, s.name),
     addressNode(s.address)
   );
@@ -58,20 +60,35 @@ async function load() {
 
   if (!s.address) return;
 
-  if (!s.trusted) {
+  const target = (s.settings && s.settings.blockAction === "trash") ? "Papierkorb" : "Spam";
+  const trustBtn = (label, entry, cls) =>
+    el("button", { type: "button", class: cls || "", onclick: () => act({ type: "vl-add", list: "trusted", entries: [entry] }) }, label);
+  const blockBtn = (label, entry, cls) =>
+    el("button", { type: "button", class: cls || "block", title: `Mails kommen in den ${target}`, onclick: () => act({ type: "vl-add", list: "blocked", entries: [entry] }) }, label);
+
+  if (s.blocked) {
     content.append(
-      el("button", { type: "button", onclick: () => act({ type: "vl-add", entries: [s.address] }) },
-        "Diese Adresse vertrauen"),
-      el("button", { type: "button", class: "secondary", onclick: () => act({ type: "vl-add", entries: ["@" + s.domain] }) },
-        `Allen Adressen von @${s.domain} vertrauen`)
+      el("p", { class: "muted" }, `Gesperrt über den Eintrag „${s.entry}“. Neue Mails landen im ${target}.`),
+      el("button", { type: "button", class: "remove", onclick: () => act({ type: "vl-remove", list: "blocked", entries: [s.entry] }) },
+        `„${s.entry}“ entsperren`),
+      trustBtn("Stattdessen vertrauen", s.address, "secondary")
+    );
+  } else if (!s.trusted) {
+    content.append(
+      trustBtn("Diese Adresse vertrauen", s.address),
+      trustBtn(`Allen Adressen von @${s.domain} vertrauen`, "@" + s.domain, "secondary"),
+      el("div", { class: "divider" }),
+      blockBtn(`⛔ Diese Adresse sperren (${target})`, s.address),
+      blockBtn(`Ganze Domain @${s.domain} sperren`, "@" + s.domain, "block-secondary")
     );
   } else if (s.reason === "identity") {
     content.append(el("p", { class: "muted" }, "Das ist eine Ihrer eigenen Adressen. Sie wird automatisch vertraut (abschaltbar in den Einstellungen)."));
   } else {
     content.append(
       el("p", { class: "muted" }, `Vertraut über den Eintrag „${s.entry}“.`),
-      el("button", { type: "button", class: "remove", onclick: () => act({ type: "vl-remove", entries: [s.entry] }) },
-        `„${s.entry}“ von der Liste entfernen`)
+      el("button", { type: "button", class: "remove", onclick: () => act({ type: "vl-remove", list: "trusted", entries: [s.entry] }) },
+        `„${s.entry}“ von der Liste entfernen`),
+      blockBtn(`⛔ Diese Adresse sperren (${target})`, s.address, "block-secondary")
     );
   }
 }
