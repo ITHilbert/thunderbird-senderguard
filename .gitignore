@@ -1,0 +1,5 @@
+# Gebaute Add-on-Pakete (werden als GitHub-Release hochgeladen)
+*.xpi
+
+# Zugangsdaten – niemals committen
+.env

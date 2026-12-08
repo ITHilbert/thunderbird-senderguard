@@ -1,0 +1,14 @@
+From: "service@sparkasse.de" <sicherheit@konto-pruefung-online.example>
+To: test@example.com
+Subject: TEST: Ihr Konto wurde eingeschraenkt
+Date: Tue, 08 Dec 2026 10:00:00 +0100
+Message-ID: <vertrauensliste-test-1@example.invalid>
+MIME-Version: 1.0
+Content-Type: text/html; charset=utf-8
+Authentication-Results: mx.example.com; spf=fail smtp.mailfrom=konto-pruefung-online.example; dkim=none; dmarc=fail header.from=konto-pruefung-online.example
+
+<html><body>
+<p>Dies ist eine <b>Testmail</b> fuer das Add-on Absender-Vertrauensliste.</p>
+<p>Bitte bestaetigen Sie Ihre Daten unter <a href="https://example.com/login">www.sparkasse.de/login</a>.</p>
+<p>Normaler Link: <a href="https://example.org/">Beispielseite</a></p>
+</body></html>

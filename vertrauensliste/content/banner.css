@@ -1,0 +1,120 @@
+#vl-banner, #vl-overlay, #vl-overlay * , #vl-banner * {
+  box-sizing: border-box;
+  font-family: system-ui, "Segoe UI", sans-serif !important;
+  line-height: 1.4;
+}
+
+#vl-banner {
+  display: block !important;
+  margin: 0 0 12px 0 !important;
+  padding: 10px 14px !important;
+  border-radius: 6px !important;
+  font-size: 13px !important;
+  text-align: left !important;
+  direction: ltr;
+}
+
+#vl-banner.vl-danger {
+  background: #fde7e9 !important;
+  color: #5c0011 !important;
+  border: 2px solid #d70022 !important;
+}
+
+#vl-banner.vl-warn {
+  background: #fff4ce !important;
+  color: #4a3500 !important;
+  border: 2px solid #c27c0e !important;
+}
+
+#vl-banner.vl-ok {
+  background: #e6f4ea !important;
+  color: #0f5223 !important;
+  border: 1px solid #8cc79b !important;
+  padding: 5px 12px !important;
+  font-size: 12px !important;
+}
+
+#vl-banner .vl-title,
+#vl-overlay .vl-title {
+  font-weight: 700 !important;
+  font-size: 14px !important;
+  margin-bottom: 4px !important;
+}
+
+#vl-banner .vl-line,
+#vl-overlay .vl-line { margin: 3px 0 !important; }
+
+.vl-strong { font-weight: 600 !important; }
+.vl-small { font-size: 12px !important; opacity: 0.85; }
+
+.vl-addr {
+  font-family: Consolas, "Cascadia Mono", monospace !important;
+  background: rgba(255, 255, 255, 0.7);
+  padding: 1px 5px;
+  border-radius: 4px;
+  color: #000 !important;
+}
+
+.vl-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.vl-btn {
+  appearance: none;
+  border: 1px solid #1a7f37 !important;
+  background: #1a7f37 !important;
+  color: #fff !important;
+  font-size: 13px !important;
+  padding: 5px 12px !important;
+  border-radius: 5px !important;
+  cursor: pointer;
+}
+.vl-btn:hover { filter: brightness(1.1); }
+.vl-btn-secondary { background: #fff !important; color: #1a7f37 !important; }
+.vl-btn-danger { background: #fff !important; color: #a3001b !important; border-color: #a3001b !important; }
+
+#vl-overlay {
+  position: fixed !important;
+  inset: 0 !important;
+  z-index: 2147483647 !important;
+  background: rgba(0, 0, 0, 0.45) !important;
+  display: flex !important;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+#vl-overlay .vl-dialog {
+  background: #fff !important;
+  color: #1b1b1b !important;
+  max-width: 560px;
+  width: 100%;
+  border-radius: 10px;
+  border-top: 6px solid #d70022;
+  padding: 18px 20px !important;
+  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.35);
+  font-size: 13px !important;
+}
+
+#vl-overlay .vl-host {
+  font-size: 20px !important;
+  font-weight: 700 !important;
+  color: #a3001b !important;
+  margin: 6px 0 2px !important;
+  word-break: break-all;
+}
+
+#vl-overlay .vl-url {
+  font-family: Consolas, "Cascadia Mono", monospace !important;
+  font-size: 12px !important;
+  background: #f3f3f3;
+  border-radius: 4px;
+  padding: 6px 8px;
+  max-height: 120px;
+  overflow: auto;
+  word-break: break-all;
+  margin-bottom: 6px;
+}

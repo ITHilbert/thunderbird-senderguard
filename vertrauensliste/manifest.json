@@ -1,0 +1,42 @@
+{
+  "manifest_version": 3,
+  "name": "Absender-Vertrauensliste",
+  "description": "Markiert alle E-Mails rot, deren Absender nicht auf Ihrer Vertrauensliste steht, und sichert Links in solchen Mails ab.",
+  "version": "1.0.0",
+  "author": "Jörg Hilbert",
+  "homepage_url": "https://github.com/ITHilbert/thunderbird-vertrauensliste",
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "absender-vertrauensliste@local",
+      "strict_min_version": "128.0"
+    }
+  },
+  "icons": {
+    "32": "icons/shield.svg",
+    "64": "icons/shield.svg"
+  },
+  "background": {
+    "scripts": ["background.js"]
+  },
+  "permissions": [
+    "storage",
+    "menus",
+    "scripting",
+    "accountsRead",
+    "messagesRead",
+    "messagesUpdate",
+    "messagesTags",
+    "messagesTagsList",
+    "addressBooks"
+  ],
+  "message_display_action": {
+    "default_title": "Vertrauensliste",
+    "default_label": "Vertrauensliste",
+    "default_icon": "icons/shield.svg",
+    "default_popup": "popup/popup.html"
+  },
+  "options_ui": {
+    "page": "options/options.html",
+    "open_in_tab": true
+  }
+}
